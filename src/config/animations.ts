@@ -34,7 +34,7 @@ export interface SheetDef {
   /** Сколько столбцов в листе (для временной графики). */
   columns: number;
   /** Чем рисовать временную графику, если файла нет. */
-  placeholder: { kind: 'warrior'; accent: number; accentDark: number };
+  placeholder: { kind: 'warrior'; accent: number; accentDark: number } | { kind: 'skeleton' };
   animations: Record<string, AnimationDef>;
 }
 
@@ -43,9 +43,22 @@ const WARRIOR_ANIMATIONS = {
   walk: { start: 2, frames: 4, frameRate: 10, repeat: -1 },
   // 4 кадра на 0,3 с кувырка.
   roll: { start: 6, frames: 4, frameRate: 14, repeat: 0 },
+  // 3 кадра на 0,35 с атаки: замах, удар, доводка.
+  attack: { start: 10, frames: 3, frameRate: 9, repeat: 0 },
 } satisfies Record<string, AnimationDef>;
 
 export type WarriorAnimation = keyof typeof WARRIOR_ANIMATIONS;
+
+const SKELETON_ANIMATIONS = {
+  idle: { start: 0, frames: 2, frameRate: 3, repeat: -1 },
+  walk: { start: 2, frames: 4, frameRate: 7, repeat: -1 },
+  // Замах 0,7 с: оружие уходит за голову и дрожит.
+  windup: { start: 6, frames: 2, frameRate: 8, repeat: -1 },
+  // Удар 0,15 с.
+  strike: { start: 8, frames: 2, frameRate: 14, repeat: 0 },
+} satisfies Record<string, AnimationDef>;
+
+export type SkeletonAnimation = keyof typeof SKELETON_ANIMATIONS;
 
 export const SHEETS = {
   warriorP1: {
@@ -53,7 +66,7 @@ export const SHEETS = {
     file: 'warrior-p1.png',
     frameWidth: 32,
     frameHeight: 32,
-    columns: 10,
+    columns: 13,
     placeholder: { kind: 'warrior', accent: 0x5fd8ff, accentDark: 0x2a7fb8 },
     animations: WARRIOR_ANIMATIONS,
   },
@@ -62,9 +75,18 @@ export const SHEETS = {
     file: 'warrior-p2.png',
     frameWidth: 32,
     frameHeight: 32,
-    columns: 10,
+    columns: 13,
     placeholder: { kind: 'warrior', accent: 0xff6fb5, accentDark: 0xb03a7a },
     animations: WARRIOR_ANIMATIONS,
+  },
+  skeleton: {
+    key: 'skeleton',
+    file: 'skeleton.png',
+    frameWidth: 32,
+    frameHeight: 32,
+    columns: 10,
+    placeholder: { kind: 'skeleton' },
+    animations: SKELETON_ANIMATIONS,
   },
 } satisfies Record<string, SheetDef>;
 

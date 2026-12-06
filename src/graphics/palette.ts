@@ -20,6 +20,15 @@ export const PALETTE = {
   armorShine: 0xa9a7dd,
   steel: 0xcfdcef,
   steelDark: 0x7d8aa6,
+  bone: 0xe2dcc8,
+  boneShade: 0xa9a3a0,
+  boneDark: 0x5f5a6e,
+  eyeRed: 0xff4d5e,
+  rust: 0x8c6a5a,
+  danger: 0xff3b4e,
+  hpBack: 0x0b0a16,
+  hpRed: 0xe0445a,
+  hpGreen: 0x4fe08a,
 } as const;
 
 export function css(color: number, alpha = 1): string {
