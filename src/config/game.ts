@@ -1,0 +1,126 @@
+/**
+ * Все настраиваемые числа игры: клавиши, скорости, урон, тайминги, спавн.
+ * Время — в миллисекундах, скорости — в пикселях игрового экрана (480x270) в секунду.
+ * Клавиши задаются через KeyboardEvent.code (физическая клавиша), поэтому
+ * управление одинаково работает в русской и английской раскладке.
+ * Кнопки мыши: 'Mouse0' — левая, 'Mouse2' — правая.
+ */
+
+export const DISPLAY = {
+  width: 480,
+  height: 270,
+  /** Цвет за пределами комнаты. */
+  background: '#07060f',
+} as const;
+
+export interface PlayerBindings {
+  up: string[];
+  down: string[];
+  left: string[];
+  right: string[];
+  roll: string[];
+  attack: string[];
+  counter: string[];
+  lunge: string[];
+}
+
+export const CONTROLS = {
+  player1: {
+    up: ['KeyW'],
+    down: ['KeyS'],
+    left: ['KeyA'],
+    right: ['KeyD'],
+    roll: ['Space'],
+    attack: ['KeyG'],
+    counter: ['KeyH'],
+    lunge: ['KeyJ'],
+  } satisfies PlayerBindings,
+  player2: {
+    up: ['ArrowUp'],
+    down: ['ArrowDown'],
+    left: ['ArrowLeft'],
+    right: ['ArrowRight'],
+    roll: ['Slash'],
+    attack: ['Mouse0'],
+    counter: ['Mouse2'],
+    lunge: ['Period'],
+  } satisfies PlayerBindings,
+  /** Включить / выключить второго игрока. */
+  togglePlayer2: ['Enter', 'NumpadEnter'],
+  debug: {
+    spawnSkeleton: ['Digit1', 'Numpad1'],
+    toggleOverlay: ['Digit2', 'Numpad2'],
+    restart: ['Digit3', 'Numpad3'],
+  },
+} as const;
+
+export const WARRIOR = {
+  maxHp: 100,
+  /** Скорость ходьбы. */
+  moveSpeed: 90,
+  roll: {
+    durationMs: 300,
+    /** Неуязвимость считается от начала кувырка. */
+    invulnerableMs: 300,
+    /** Перезарядка отсчитывается от конца кувырка. */
+    cooldownMs: 600,
+    speed: 210,
+    /** Как часто оставлять силуэт в шлейфе. */
+    trailIntervalMs: 40,
+    trailFadeMs: 220,
+  },
+  // Этапы 2–3: значения уже здесь, логика появится позже.
+  attack: { damage: 20, durationMs: 350, autoAimDegrees: 30 },
+  counter: {
+    invulnerableMs: 350,
+    riposteDamage: 40,
+    stunMs: 1000,
+    whiffVulnerableMs: 500,
+  },
+  lunge: { windupMs: 1000, damage: 60, cooldownMs: 4000 },
+  respawnMs: 5000,
+  /** Прямоугольник столкновений (у ног), относительно кадра 32x32. */
+  body: { width: 12, height: 8, offsetX: 10, offsetY: 22 },
+  /** Прямоугольник, по которому попадают удары. */
+  hurtbox: { width: 14, height: 22, offsetX: 9, offsetY: 8 },
+} as const;
+
+export const SKELETON = {
+  maxHp: 60,
+  /** Доля от скорости воина. */
+  speedFactor: 0.6,
+  windupMs: 700,
+  damage: 20,
+  recoverMs: 1000,
+  knockback: 60,
+} as const;
+
+export const SPAWN = {
+  player1: { x: 200, y: 160 },
+  player2: { x: 280, y: 160 },
+  skeletonIntervalMs: 20000,
+  maxSkeletons: 5,
+} as const;
+
+export const ROOM = {
+  tile: 16,
+  /** Ширина и высота комнаты в тайлах (480/16 x 270/16, округлено вверх). */
+  cols: 30,
+  rows: 17,
+  /** Высота задней стены в тайлах (видна её лицевая сторона — вид 3/4). */
+  backWallRows: 3,
+  /** Внутренняя область, где можно ходить (в пикселях). */
+  walkable: { left: 20, top: 50, right: 460, bottom: 258 },
+  /** Колонны-препятствия: центр основания в пикселях. */
+  pillars: [
+    { x: 112, y: 120 },
+    { x: 368, y: 120 },
+    { x: 112, y: 214 },
+    { x: 368, y: 214 },
+  ],
+} as const;
+
+export const FX = {
+  dustParticles: 28,
+  hitStopMs: 70,
+} as const;
