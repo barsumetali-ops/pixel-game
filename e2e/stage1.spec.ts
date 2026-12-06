@@ -13,6 +13,7 @@ interface State {
   debugOverlay: boolean;
   toast: string;
   players: PlayerState[];
+  skeletons: unknown[];
 }
 
 const state = (page: Page) => page.evaluate(() => window.__pixelGame!.state() as State);
@@ -74,13 +75,13 @@ test('Enter включает и выключает второго игрока, 
   expect(await player(page, 'p2')).toBeUndefined();
 });
 
-test('отладка: 2 — оверлей, 1 — сообщение про скелета, 3 — перезапуск', async ({ page }) => {
+test('отладка: 2 — оверлей, 1 — скелет, 3 — перезапуск', async ({ page }) => {
   await page.keyboard.press('Digit2');
   await page.waitForTimeout(50);
   expect((await state(page)).debugOverlay).toBe(true);
   await page.keyboard.press('Digit1');
   await page.waitForTimeout(50);
-  expect((await state(page)).toast).toContain('этапе 2');
+  expect((await state(page)).skeletons.length).toBe(1);
   await page.keyboard.press('Enter');
   await page.keyboard.down('KeyD');
   await page.waitForTimeout(200);
@@ -91,6 +92,7 @@ test('отладка: 2 — оверлей, 1 — сообщение про ск
   expect(s.debugOverlay).toBe(false);
   expect(s.players.map((p) => p.id)).toEqual(['p1']);
   expect(s.players[0].x).toBe(200);
+  expect(s.skeletons).toEqual([]);
 });
 
 test('без контекстного меню и прокрутки страницы', async ({ page }) => {

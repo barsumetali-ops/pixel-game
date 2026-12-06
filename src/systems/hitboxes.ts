@@ -17,3 +17,5 @@ export function boxInWorld(sprite: Phaser.GameObjects.Sprite, box: BoxDef): Phas
 export function overlaps(a: Phaser.Geom.Rectangle, b: Phaser.Geom.Rectangle): boolean {
   return Phaser.Geom.Intersects.RectangleToRectangle(a, b);
 }
+
+export { angleDiff, autoAim, inArc, type Point } from '../utils/geometry';

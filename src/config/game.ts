@@ -47,6 +47,8 @@ export const CONTROLS = {
   } satisfies PlayerBindings,
   /** Включить / выключить второго игрока. */
   togglePlayer2: ['Enter', 'NumpadEnter'],
+  /** Звук вкл / выкл. */
+  toggleSound: ['KeyM'],
   debug: {
     spawnSkeleton: ['Digit1', 'Numpad1'],
     toggleOverlay: ['Digit2', 'Numpad2'],
@@ -69,8 +71,27 @@ export const WARRIOR = {
     trailIntervalMs: 40,
     trailFadeMs: 220,
   },
-  // Этапы 2–3: значения уже здесь, логика появится позже.
-  attack: { damage: 20, durationMs: 350, autoAimDegrees: 30 },
+  attack: {
+    damage: 20,
+    /** Вся атака от нажатия до готовности к следующей. */
+    durationMs: 350,
+    /** Окно, в котором дуга наносит урон (от начала атаки). Каждого врага — не больше раза за взмах. */
+    hitStartMs: 60,
+    hitEndMs: 200,
+    /** Дальность дуги от центра воина и её ширина. */
+    reach: 30,
+    arcDegrees: 120,
+    /** Скорость ходьбы во время атаки, доля от обычной. */
+    moveFactor: 0.25,
+    /** Автоприцел игрока 1: доворачивает удар на врага, если он не дальше угла и дистанции. */
+    autoAimDegrees: 30,
+    autoAimRange: 64,
+    /** Сколько видна дуга удара. */
+    slashFadeMs: 160,
+  },
+  /** Белая вспышка при получении урона. */
+  hurtFlashMs: 120,
+  // Этап 3: значения уже здесь, логика появится позже.
   counter: {
     invulnerableMs: 350,
     riposteDamage: 40,
@@ -79,6 +100,8 @@ export const WARRIOR = {
   },
   lunge: { windupMs: 1000, damage: 60, cooldownMs: 4000 },
   respawnMs: 5000,
+  /** Неуязвимость после возрождения, чтобы не умереть сразу же (в ТЗ нет, можно поставить 0). */
+  respawnInvulnerableMs: 1000,
   /** Прямоугольник столкновений (у ног), относительно кадра 32x32. */
   body: { width: 12, height: 8, offsetX: 10, offsetY: 22 },
   /** Прямоугольник, по которому попадают удары. */
@@ -89,17 +112,45 @@ export const SKELETON = {
   maxHp: 60,
   /** Доля от скорости воина. */
   speedFactor: 0.6,
+  /** С какого расстояния (между центрами) начинает замах. */
+  attackRange: 22,
+  /** Замах: стоит, красная вспышка. Направление удара фиксируется в начале замаха. */
   windupMs: 700,
   damage: 20,
+  /** Сколько длится сам удар (анимация), урон — в первый его кадр. */
+  strikeMs: 150,
+  /** Дальность и ширина удара. */
+  strikeReach: 26,
+  strikeArcDegrees: 100,
+  /** Пауза после удара. */
   recoverMs: 1000,
-  knockback: 60,
+  /** Отброс при получении урона: скорость (px/с) и длительность. */
+  knockback: 120,
+  knockbackMs: 90,
+  hurtFlashMs: 100,
+  /** Сколько тает после смерти. */
+  deathFadeMs: 400,
+  /** Поднимается из пола при появлении (не атакует и не ходит). */
+  riseMs: 400,
+  body: { width: 12, height: 8, offsetX: 10, offsetY: 22 },
+  hurtbox: { width: 14, height: 22, offsetX: 9, offsetY: 8 },
 } as const;
 
 export const SPAWN = {
   player1: { x: 200, y: 160 },
   player2: { x: 280, y: 160 },
   skeletonIntervalMs: 20000,
+  /** Первый скелет — через столько после старта (дальше каждые skeletonIntervalMs). */
+  firstSkeletonMs: 5000,
   maxSkeletons: 5,
+  /** Где появляются скелеты; выбирается точка подальше от игроков. */
+  skeletonPoints: [
+    { x: 40, y: 70 },
+    { x: 440, y: 70 },
+    { x: 40, y: 245 },
+    { x: 440, y: 245 },
+    { x: 240, y: 60 },
+  ],
 } as const;
 
 export const ROOM = {
@@ -118,6 +169,12 @@ export const ROOM = {
     { x: 112, y: 214 },
     { x: 368, y: 214 },
   ],
+} as const;
+
+/** Звук. Громкость 0..1. Сами звуки описаны в src/config/sounds.ts. */
+export const SOUND = {
+  enabled: true,
+  masterVolume: 0.5,
 } as const;
 
 export const FX = {

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { DIRECTIONS, type Direction, type SheetDef } from '../config/animations';
+import { DIRECTIONS, type AnimationDef, type Direction, type SheetDef } from '../config/animations';
 import { ROOM, DISPLAY } from '../config/game';
 import { PALETTE, css } from './palette';
 
@@ -58,7 +58,7 @@ interface WarriorColors {
 }
 
 /** Воин стоя / в шаге. `step` — смещение ног (-1, 0, 1), `bob` — покачивание корпуса. */
-function drawWarriorStanding(ctx: Ctx, ox: number, oy: number, dir: Direction, step: number, bob: number, c: WarriorColors) {
+function drawWarriorStanding(ctx: Ctx, ox: number, oy: number, dir: Direction, step: number, bob: number, c: WarriorColors, sword = true) {
   const P = PALETTE;
   const y = oy + bob;
   // ноги
@@ -91,7 +91,9 @@ function drawWarriorStanding(ctx: Ctx, ox: number, oy: number, dir: Direction, s
     rect(ctx, ox + 15, y + 22, 2, 1, c.accent);
   }
   // меч
-  if (dir === 'down') {
+  if (!sword) {
+    // меч рисует анимация атаки
+  } else if (dir === 'down') {
     rect(ctx, ox + 21, y + 14, 1, 11, P.steel);
     rect(ctx, ox + 20, y + 21, 3, 1, P.steelDark);
   } else if (dir === 'left') {
@@ -148,20 +150,63 @@ function drawWarriorRoll(ctx: Ctx, ox: number, oy: number, dir: Direction, frame
   rect(ctx, Math.round(cx + Math.cos(a) * 6) - 1, Math.round(cy + Math.sin(a) * 6) - 1, 2, 2, c.accent);
 }
 
+/** Меч: клинок от (x0, y0) до (x1, y1) и гарда у рукояти. */
+function blade(ctx: Ctx, x0: number, y0: number, x1: number, y1: number): void {
+  const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+  for (let i = 0; i <= n; i++) {
+    const x = Math.round(x0 + ((x1 - x0) * i) / n);
+    const y = Math.round(y0 + ((y1 - y0) * i) / n);
+    rect(ctx, x, y, 1, 1, i < 2 ? PALETTE.steelDark : PALETTE.steel);
+  }
+  const vertical = Math.abs(y1 - y0) >= Math.abs(x1 - x0);
+  const gx = Math.round(x0 + (x1 - x0) / n);
+  const gy = Math.round(y0 + (y1 - y0) / n);
+  if (vertical) rect(ctx, gx - 1, gy, 3, 1, PALETTE.steelDark);
+  else rect(ctx, gx, gy - 1, 1, 3, PALETTE.steelDark);
+}
+
+/** Воин в атаке: 0 — замах, 1 — удар (корпус подан вперёд), 2 — доводка. */
+function drawWarriorAttack(ctx: Ctx, ox: number, oy: number, dir: Direction, frame: number, c: WarriorColors) {
+  const lean = frame === 1 ? 1 : 0;
+  const dx = dir === 'left' ? -lean : 0;
+  const dy = dir === 'down' ? lean : dir === 'up' ? -lean : 0;
+  const behind = dir === 'up' ? frame !== 1 : false;
+  const swordFor = () => {
+    if (dir === 'down') {
+      if (frame === 0) blade(ctx, ox + 10, oy + 15, ox + 6, oy + 6);
+      else if (frame === 1) blade(ctx, ox + 18, oy + 22, ox + 18, oy + 31);
+      else blade(ctx, ox + 21, oy + 22, ox + 28, oy + 27);
+    } else if (dir === 'left') {
+      if (frame === 0) blade(ctx, ox + 19, oy + 14, ox + 24, oy + 5);
+      else if (frame === 1) blade(ctx, ox + 11, oy + 19, ox + 1, oy + 19);
+      else blade(ctx, ox + 11, oy + 21, ox + 4, oy + 28);
+    } else {
+      if (frame === 0) blade(ctx, ox + 21, oy + 19, ox + 27, oy + 25);
+      else if (frame === 1) blade(ctx, ox + 15, oy + 9, ox + 15, oy + 0);
+      else blade(ctx, ox + 11, oy + 17, ox + 4, oy + 12);
+    }
+  };
+  if (behind) swordFor();
+  drawWarriorStanding(ctx, ox + dx, oy + dy, dir, frame === 1 ? 1 : 0, 0, c, false);
+  if (!behind) swordFor();
+}
+
 export function drawWarriorSheet(scene: Phaser.Scene, sheet: SheetDef): void {
   const { frameWidth: fw, frameHeight: fh, columns } = sheet;
   const tex = scene.textures.createCanvas(sheet.key, fw * columns, fh * DIRECTIONS.length);
   if (!tex) throw new Error(`Не удалось создать текстуру ${sheet.key}`);
   const ctx = tex.getContext();
   ctx.imageSmoothingEnabled = false;
+  if (sheet.placeholder.kind !== 'warrior') throw new Error(`${sheet.key}: не лист воина`);
   const colors = sheet.placeholder;
-  const anims = sheet.animations;
+  const anims = sheet.animations as Record<string, AnimationDef | undefined>;
   const drawCell = (dir: Direction, col: number, row: number) => {
     const ox = col * fw;
     const oy = row * fh;
     const idle = anims.idle;
     const walk = anims.walk;
     const roll = anims.roll;
+    const attack = anims.attack;
     if (idle && col >= idle.start && col < idle.start + idle.frames) {
       drawWarriorStanding(ctx, ox, oy, dir, 0, col - idle.start, colors);
     } else if (walk && col >= walk.start && col < walk.start + walk.frames) {
@@ -169,16 +214,28 @@ export function drawWarriorSheet(scene: Phaser.Scene, sheet: SheetDef): void {
       drawWarriorStanding(ctx, ox, oy, dir, [1, 0, -1, 0][i % 4], i % 2 === 1 ? 1 : 0, colors);
     } else if (roll && col >= roll.start && col < roll.start + roll.frames) {
       drawWarriorRoll(ctx, ox, oy, dir, col - roll.start, colors);
+    } else if (attack && col >= attack.start && col < attack.start + attack.frames) {
+      drawWarriorAttack(ctx, ox, oy, dir, col - attack.start, colors);
     }
     outline(ctx, ox, oy, fw, fh, PALETTE.outline);
   };
+  finishSheet(tex, ctx, sheet, drawCell);
+}
+
+/** Рисует все клетки листа, «вправо» — зеркало «влево» (силуэты совпадают), и нарезает кадры. */
+function finishSheet(
+  tex: Phaser.Textures.CanvasTexture,
+  ctx: Ctx,
+  sheet: SheetDef,
+  drawCell: (dir: Direction, col: number, row: number) => void,
+): void {
+  const { frameWidth: fw, frameHeight: fh, columns } = sheet;
   DIRECTIONS.forEach((dir, row) => {
     for (let col = 0; col < columns; col++) {
       if (dir === 'right') continue;
       drawCell(dir, col, row);
     }
   });
-  // «вправо» — зеркальное «влево», чтобы силуэты совпадали
   const leftRow = DIRECTIONS.indexOf('left');
   const rightRow = DIRECTIONS.indexOf('right');
   for (let col = 0; col < columns; col++) {
@@ -188,6 +245,130 @@ export function drawWarriorSheet(scene: Phaser.Scene, sheet: SheetDef): void {
   for (let i = 0; i < columns * DIRECTIONS.length; i++) {
     tex.add(i, 0, (i % columns) * fw, Math.floor(i / columns) * fh, fw, fh);
   }
+}
+
+type SkeletonPose = { step: number; bob: number; weapon: 'low' | 'raised' | 'slam'; shake: number };
+
+/** Скелет: тонкие кости, череп с красными глазницами и ржавый тесак. */
+function drawSkeletonPose(ctx: Ctx, ox: number, oy: number, dir: Direction, pose: SkeletonPose): void {
+  const P = PALETTE;
+  const x = ox + pose.shake;
+  const y = oy + pose.bob;
+  const lean = pose.weapon === 'raised' ? -1 : pose.weapon === 'slam' ? 1 : 0;
+  const lx = dir === 'left' ? -lean : 0;
+  const ly = dir === 'down' ? lean : dir === 'up' ? -lean : 0;
+  // ноги-кости
+  const legL = pose.step > 0 ? -1 : 0;
+  const legR = pose.step < 0 ? -1 : 0;
+  rect(ctx, x + 13, oy + 23 + legL, 2, 6, P.boneShade);
+  rect(ctx, x + 17, oy + 23 + legR, 2, 6, P.boneShade);
+  rect(ctx, x + 12, oy + 28 + legL, 3, 1, P.bone);
+  rect(ctx, x + 17, oy + 28 + legR, 3, 1, P.bone);
+  const bx = x + lx;
+  const by = y + ly;
+  // таз
+  rect(ctx, bx + 12, by + 21, 8, 2, P.boneShade);
+  // позвоночник и рёбра
+  rect(ctx, bx + 15, by + 14, 2, 8, P.boneShade);
+  if (dir !== 'up') {
+    for (let r = 0; r < 3; r++) {
+      rect(ctx, bx + 12, by + 15 + r * 2, 8, 1, P.bone);
+    }
+    rect(ctx, bx + 13, by + 16, 6, 1, P.boneDark);
+    rect(ctx, bx + 13, by + 18, 6, 1, P.boneDark);
+  } else {
+    rect(ctx, bx + 12, by + 15, 8, 5, P.boneShade);
+    rect(ctx, bx + 15, by + 14, 2, 8, P.bone);
+  }
+  // руки
+  const weaponHand = dir === 'left' ? { x: bx + 11, y: by + 18 } : { x: bx + 20, y: by + 18 };
+  rect(ctx, bx + 11, by + 15, 1, 6, P.boneShade);
+  rect(ctx, bx + 20, by + 15, 1, 6, P.boneShade);
+  // тесак
+  const drawWeapon = () => {
+    const sx = dir === 'left' ? -1 : 1;
+    if (pose.weapon === 'low') {
+      for (let i = 0; i < 7; i++) rect(ctx, weaponHand.x + sx, weaponHand.y + 2 + i, 1, 1, i < 2 ? P.boneDark : P.rust);
+    } else if (pose.weapon === 'raised') {
+      // за головой, высоко: хорошо читаемый замах
+      const hx = dir === 'down' || dir === 'up' ? bx + 21 : weaponHand.x - sx * 4;
+      for (let i = 0; i < 9; i++) rect(ctx, hx + (dir === 'left' ? 1 : dir === 'down' || dir === 'up' ? 0 : -1) * Math.floor(i / 3), by + 12 - i, 2, 1, i < 2 ? P.boneDark : P.rust);
+      rect(ctx, hx, by + 13, 1, 3, P.boneShade);
+    } else {
+      // удар вперёд по направлению взгляда
+      if (dir === 'down') for (let i = 0; i < 9; i++) rect(ctx, bx + 17, by + 21 + i, 2, 1, i < 2 ? P.boneDark : P.rust);
+      else if (dir === 'up') for (let i = 0; i < 9; i++) rect(ctx, bx + 15, by + 10 - i, 2, 1, i < 2 ? P.boneDark : P.rust);
+      else for (let i = 0; i < 10; i++) rect(ctx, bx + 10 - i, by + 19, 1, 2, i < 2 ? P.boneDark : P.rust);
+    }
+  };
+  if (dir === 'up') drawWeapon();
+  // череп
+  rect(ctx, bx + 11, by + 6, 10, 8, P.bone);
+  rect(ctx, bx + 11, by + 6, 10, 1, P.boneShade);
+  rect(ctx, bx + 12, by + 13, 8, 1, P.boneShade);
+  if (dir === 'down') {
+    rect(ctx, bx + 12, by + 9, 3, 2, P.outline);
+    rect(ctx, bx + 17, by + 9, 3, 2, P.outline);
+    rect(ctx, bx + 13, by + 9, 1, 1, P.eyeRed);
+    rect(ctx, bx + 18, by + 9, 1, 1, P.eyeRed);
+    rect(ctx, bx + 15, by + 11, 2, 1, P.boneDark);
+    rect(ctx, bx + 13, by + 13, 6, 1, P.boneDark);
+  } else if (dir === 'left') {
+    rect(ctx, bx + 11, by + 9, 3, 2, P.outline);
+    rect(ctx, bx + 12, by + 9, 1, 1, P.eyeRed);
+    rect(ctx, bx + 11, by + 12, 4, 1, P.boneDark);
+  } else {
+    rect(ctx, bx + 13, by + 8, 6, 1, P.boneShade);
+  }
+  if (dir !== 'up') drawWeapon();
+}
+
+export function drawSkeletonSheet(scene: Phaser.Scene, sheet: SheetDef): void {
+  const { frameWidth: fw, frameHeight: fh, columns } = sheet;
+  const tex = scene.textures.createCanvas(sheet.key, fw * columns, fh * DIRECTIONS.length);
+  if (!tex) throw new Error(`Не удалось создать текстуру ${sheet.key}`);
+  const ctx = tex.getContext();
+  ctx.imageSmoothingEnabled = false;
+  const anims = sheet.animations as Record<string, AnimationDef | undefined>;
+  const within = (a: AnimationDef | undefined, col: number) => (a && col >= a.start && col < a.start + a.frames ? col - a.start : -1);
+  const drawCell = (dir: Direction, col: number, row: number) => {
+    const ox = col * fw;
+    const oy = row * fh;
+    let i: number;
+    if ((i = within(anims.idle, col)) >= 0) drawSkeletonPose(ctx, ox, oy, dir, { step: 0, bob: i, weapon: 'low', shake: 0 });
+    else if ((i = within(anims.walk, col)) >= 0)
+      drawSkeletonPose(ctx, ox, oy, dir, { step: [1, 0, -1, 0][i % 4], bob: i % 2, weapon: 'low', shake: 0 });
+    else if ((i = within(anims.windup, col)) >= 0) drawSkeletonPose(ctx, ox, oy, dir, { step: 0, bob: 0, weapon: 'raised', shake: i === 0 ? 0 : 1 });
+    else if ((i = within(anims.strike, col)) >= 0) drawSkeletonPose(ctx, ox, oy, dir, { step: 1, bob: i, weapon: 'slam', shake: 0 });
+    outline(ctx, ox, oy, fw, fh, PALETTE.outline);
+  };
+  finishSheet(tex, ctx, sheet, drawCell);
+}
+
+/** Дуга удара: серп, повёрнутый вправо (0°); в игре поворачивается в сторону удара. */
+export function drawSlash(scene: Phaser.Scene, key: string, radius: number, arcDegrees: number, color: number): void {
+  const size = radius * 2 + 4;
+  const tex = scene.textures.createCanvas(key, size, size);
+  if (!tex) return;
+  const ctx = tex.getContext();
+  const c = size / 2;
+  const half = ((arcDegrees / 2) * Math.PI) / 180;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = x + 0.5 - c;
+      const dy = y + 0.5 - c;
+      const d = Math.hypot(dx, dy);
+      const a = Math.atan2(dy, dx);
+      if (Math.abs(a) > half) continue;
+      // серп толще в середине дуги
+      const t = 1 - Math.abs(a) / half;
+      const inner = radius - 2 - t * 6;
+      if (d > radius || d < inner) continue;
+      const edge = d > radius - 2;
+      rect(ctx, x, y, 1, 1, edge ? 0xffffff : color, edge ? 0.95 : 0.55 + t * 0.3);
+    }
+  }
+  tex.refresh();
 }
 
 /** Детерминированный «шум», чтобы комната выглядела одинаково при каждом запуске. */
