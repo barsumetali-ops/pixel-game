@@ -126,28 +126,21 @@ function drawWarriorStanding(ctx: Ctx, ox: number, oy: number, dir: Direction, s
 }
 
 /** Воин в кувырке: сжатый в клубок силуэт, повёрнутый на 90° в каждом кадре. */
-function drawWarriorRoll(ctx: Ctx, ox: number, oy: number, dir: Direction, frame: number, c: WarriorColors) {
-  const P = PALETTE;
-  const cx = ox + 16;
-  const cy = oy + 22;
-  const r = 7;
-  for (let y = -r; y <= r; y++) {
-    for (let x = -r; x <= r; x++) {
-      const d = x * x + y * y;
-      if (d > r * r + 2) continue;
-      // вращение «полосы» плаща
-      const angle = (frame * Math.PI) / 2 + (dir === 'left' || dir === 'up' ? -1 : 1) * 0.0;
-      const ax = Math.cos(angle) * x + Math.sin(angle) * y;
-      let color: number = P.armorMid;
-      if (ax > 2) color = c.accentDark;
-      else if (ax < -3) color = P.armorLight;
-      if (d < 6) color = P.armorDark;
-      rect(ctx, cx + x, cy + y, 1, 1, color);
-    }
+/** Деш: воин низко наклонён вперёд, ноги в широком шаге, за спиной — полоски скорости цветом игрока. */
+function drawWarriorDash(ctx: Ctx, ox: number, oy: number, dir: Direction, frame: number, c: WarriorColors) {
+  // наклон по направлению рывка; последний кадр — выпрямляется
+  const lean = frame === 3 ? 0 : frame === 0 ? 1 : 2;
+  const dx = dir === 'left' ? -lean : 0;
+  const dy = dir === 'down' ? Math.min(1, lean) : dir === 'up' ? -Math.min(1, lean) : 1;
+  drawWarriorStanding(ctx, ox + dx, oy + dy, dir, frame % 2 === 0 ? 1 : -1, 0, c);
+  if (frame === 3) return;
+  // полоски скорости позади
+  const len = frame === 1 ? 6 : 4;
+  for (let i = 0; i < 3; i++) {
+    if (dir === 'left') rect(ctx, ox + 24 + (i % 2), oy + 14 + i * 4, len, 1, c.accent, 0.8 - i * 0.2);
+    else if (dir === 'up') rect(ctx, ox + 11 + i * 4, oy + 29 - (i % 2), 1, Math.min(3, len - 2), c.accent, 0.8 - i * 0.2);
+    else rect(ctx, ox + 11 + i * 4, oy + 1 + (i % 2), 1, Math.min(4, len - 2), c.accent, 0.8 - i * 0.2);
   }
-  // гребень шлема бежит по окружности
-  const a = (frame * Math.PI) / 2 + (dir === 'right' || dir === 'down' ? 0 : Math.PI);
-  rect(ctx, Math.round(cx + Math.cos(a) * 6) - 1, Math.round(cy + Math.sin(a) * 6) - 1, 2, 2, c.accent);
 }
 
 /** Меч: клинок от (x0, y0) до (x1, y1) и гарда у рукояти. */
@@ -205,15 +198,15 @@ export function drawWarriorSheet(scene: Phaser.Scene, sheet: SheetDef): void {
     const oy = row * fh;
     const idle = anims.idle;
     const walk = anims.walk;
-    const roll = anims.roll;
+    const dash = anims.dash;
     const attack = anims.attack;
     if (idle && col >= idle.start && col < idle.start + idle.frames) {
       drawWarriorStanding(ctx, ox, oy, dir, 0, col - idle.start, colors);
     } else if (walk && col >= walk.start && col < walk.start + walk.frames) {
       const i = col - walk.start;
       drawWarriorStanding(ctx, ox, oy, dir, [1, 0, -1, 0][i % 4], i % 2 === 1 ? 1 : 0, colors);
-    } else if (roll && col >= roll.start && col < roll.start + roll.frames) {
-      drawWarriorRoll(ctx, ox, oy, dir, col - roll.start, colors);
+    } else if (dash && col >= dash.start && col < dash.start + dash.frames) {
+      drawWarriorDash(ctx, ox, oy, dir, col - dash.start, colors);
     } else if (attack && col >= attack.start && col < attack.start + attack.frames) {
       drawWarriorAttack(ctx, ox, oy, dir, col - attack.start, colors);
     }

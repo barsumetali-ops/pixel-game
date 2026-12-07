@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CONTROLS, WARRIOR } from '../src/config/game';
 import { SHEETS, animationFrames, DIRECTIONS } from '../src/config/animations';
 import { moveVectorFrom, collectBlockedCodes } from '../src/systems/input';
-import { RollState } from '../src/entities/roll';
+import { DashState } from '../src/entities/dash';
 import { directionFromVector } from '../src/utils/vector';
 
 const held = (...codes: string[]) => (keys: readonly string[]) => keys.some((k) => codes.includes(k));
@@ -36,24 +36,40 @@ describe('клавиши — через event.code', () => {
   });
 });
 
-describe('кувырок', () => {
-  it('неуязвимость 0,3 с, затем перезарядка 0,6 с', () => {
-    const r = new RollState(WARRIOR.roll);
+describe('деш (вместо кувырка)', () => {
+  it('короткий и резкий: ~32 px за 0,12 с, неуязвим весь деш, перезарядка 0,6 с после конца', () => {
+    const d = WARRIOR.dash;
+    expect(d.distance).toBeLessThanOrEqual(36);
+    expect(d.durationMs).toBeLessThanOrEqual(150);
+    expect(d.invulnerableMs).toBeGreaterThanOrEqual(d.durationMs);
+    expect(d.cooldownMs).toBe(600);
+    const r = new DashState(d);
     expect(r.start(1000, { x: 1, y: 0 })).toBe(true);
     expect(r.isInvulnerable(1000)).toBe(true);
-    expect(r.isInvulnerable(1299)).toBe(true);
-    r.update(1299);
-    expect(r.isRolling()).toBe(true);
-    r.update(1300);
-    expect(r.isRolling()).toBe(false);
-    expect(r.isInvulnerable(1300)).toBe(false);
-    expect(r.start(1899, { x: 1, y: 0 })).toBe(false);
-    expect(r.start(1900, { x: 1, y: 0 })).toBe(true);
+    expect(r.isInvulnerable(1000 + d.durationMs - 1)).toBe(true);
+    r.update(1000 + d.durationMs - 1);
+    expect(r.isDashing()).toBe(true);
+    r.update(1000 + d.durationMs);
+    expect(r.isDashing()).toBe(false);
+    expect(r.isInvulnerable(1000 + d.invulnerableMs)).toBe(false);
+    const end = 1000 + d.durationMs;
+    expect(r.start(end + d.cooldownMs - 1, { x: 1, y: 0 })).toBe(false);
+    expect(r.start(end + d.cooldownMs, { x: 1, y: 0 })).toBe(true);
   });
-  it('нельзя начать новый кувырок во время текущего', () => {
-    const r = new RollState(WARRIOR.roll);
+  it('в начале быстрее, в конце медленнее, а путь — ровно distance', () => {
+    const d = WARRIOR.dash;
+    const r = new DashState(d);
+    r.start(0, { x: 1, y: 0 });
+    expect(r.speedAt(0)).toBeGreaterThan(r.speedAt(d.durationMs - 1));
+    let path = 0;
+    const step = 1;
+    for (let t = 0; t < d.durationMs; t += step) path += (r.speedAt(t + step / 2) * step) / 1000;
+    expect(path).toBeCloseTo(d.distance, 1);
+  });
+  it('нельзя начать новый деш во время текущего', () => {
+    const r = new DashState(WARRIOR.dash);
     r.start(0, { x: 0, y: 1 });
-    expect(r.start(100, { x: 0, y: 1 })).toBe(false);
+    expect(r.start(50, { x: 0, y: 1 })).toBe(false);
   });
 });
 

@@ -1,15 +1,14 @@
 import Phaser from 'phaser';
 import { DISPLAY, FX, ROOM, WARRIOR } from '../config/game';
 import { drawSlash } from '../graphics/placeholders';
-import { PALETTE } from '../graphics/palette';
 
-/** Визуальные эффекты: шлейф кувырка, дуга удара, осколки костей, летающая пыль. */
+/** Визуальные эффекты: шлейф деша, круговой взмах, дуга удара врага, летающая пыль. Смерть врагов — deathFx.ts. */
 export class Effects {
   private readonly dust: Array<{ img: Phaser.GameObjects.Image; vx: number; vy: number; phase: number }> = [];
 
   constructor(private readonly scene: Phaser.Scene) {}
 
-  /** Полупрозрачный силуэт, который тает на месте (шлейф кувырка). */
+  /** Полупрозрачный силуэт, который тает на месте (шлейф деша). */
   afterimage(source: Phaser.GameObjects.Sprite, tint: number): void {
     const ghost = this.scene.add
       .image(source.x, source.y, source.texture.key, source.frame.name)
@@ -21,19 +20,17 @@ export class Effects {
     this.scene.tweens.add({
       targets: ghost,
       alpha: 0,
-      duration: WARRIOR.roll.trailFadeMs,
+      duration: WARRIOR.dash.trailFadeMs,
       onComplete: () => ghost.destroy(),
     });
   }
 
   /** Дуга удара цветом `color`, повёрнутая на угол `angle` (радианы), вокруг центра бойца. */
-  slash(source: Phaser.GameObjects.Sprite, angle: number, color: number, reach: number = WARRIOR.attack.reach): void {
-    const key = `slash-${color.toString(16)}-${reach}`;
-    if (!this.scene.textures.exists(key)) drawSlash(this.scene, key, reach, WARRIOR.attack.arcDegrees, color);
-    const cx = source.x;
-    const cy = source.y - 10;
+  slash(source: Phaser.GameObjects.Sprite, angle: number, color: number, reach: number, arcDegrees: number): void {
+    const key = `slash-${color.toString(16)}-${reach}-${arcDegrees}`;
+    if (!this.scene.textures.exists(key)) drawSlash(this.scene, key, reach, arcDegrees, color);
     const img = this.scene.add
-      .image(cx, cy, key)
+      .image(source.x, source.y - 10, key)
       .setRotation(angle)
       .setDepth(source.depth + 2)
       .setBlendMode(Phaser.BlendModes.ADD)
@@ -47,24 +44,48 @@ export class Effects {
     });
   }
 
-  /** Осколки костей, разлетающиеся при смерти скелета. */
-  bones(source: Phaser.GameObjects.Sprite): void {
-    for (let i = 0; i < 8; i++) {
-      const bit = this.scene.add
-        .rectangle(source.x, source.y - 12, i % 3 === 0 ? 2 : 1, 1, i % 2 ? PALETTE.bone : PALETTE.boneShade)
-        .setDepth(source.depth + 1);
-      const a = Math.random() * Math.PI * 2;
-      const d = 6 + Math.random() * 12;
-      this.scene.tweens.add({
-        targets: bit,
-        x: source.x + Math.cos(a) * d,
-        y: source.y - 4 + Math.sin(a) * d * 0.5,
-        alpha: 0,
-        duration: 450 + Math.random() * 200,
-        ease: 'Quad.easeOut',
-        onComplete: () => bit.destroy(),
-      });
-    }
+  /**
+   * Круговой взмах воина: яркий серп проходит полный круг — начинается за спиной,
+   * идёт через верх и заканчивается под воином; за ним остаётся тающее кольцо.
+   */
+  spin(source: Phaser.GameObjects.Sprite, angle: number, color: number): void {
+    const a = WARRIOR.attack;
+    const blade = `spin-blade-${color.toString(16)}-${a.reach}`;
+    const ring = `spin-ring-${color.toString(16)}-${a.reach}`;
+    if (!this.scene.textures.exists(blade)) drawSlash(this.scene, blade, a.reach, 150, color);
+    if (!this.scene.textures.exists(ring)) drawSlash(this.scene, ring, a.reach, 360, color);
+    // Через верх: лицом вправо — против часовой стрелки на экране, лицом влево — по ней.
+    const dir = Math.cos(angle) >= 0 ? 1 : -1;
+    const start = angle + Math.PI;
+    const follow = (img: Phaser.GameObjects.Image) => () => img.setPosition(source.x, source.y - 10).setDepth(source.depth + 2);
+    const head = this.scene.add
+      .image(source.x, source.y - 10, blade)
+      .setRotation(start)
+      .setDepth(source.depth + 2)
+      .setBlendMode(Phaser.BlendModes.ADD);
+    this.scene.tweens.add({
+      targets: head,
+      rotation: start + dir * Math.PI * 2,
+      duration: a.sweepMs,
+      ease: 'Cubic.easeOut',
+      onUpdate: follow(head),
+      onComplete: () => {
+        head.destroy();
+        const trail = this.scene.add
+          .image(source.x, source.y - 10, ring)
+          .setRotation(angle)
+          .setDepth(source.depth + 2)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setAlpha(0.7);
+        this.scene.tweens.add({
+          targets: trail,
+          alpha: 0,
+          duration: a.slashFadeMs,
+          onUpdate: follow(trail),
+          onComplete: () => trail.destroy(),
+        });
+      },
+    });
   }
 
   /** Медленно плывущие светлые пылинки над полом. */

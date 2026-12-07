@@ -86,6 +86,7 @@ test('игрок 1 бьёт G по направлению движения: 20 �
   for (let i = 0; i < 6 && (await state(page)).skeletons[0]?.alive; i++) {
     await page.waitForTimeout(250);
     const [sk, pl] = [(await state(page)).skeletons[0], await p(page)];
+    if (!sk?.alive) break;
     const keys = [sk.x > pl.x + 4 ? 'KeyD' : sk.x < pl.x - 4 ? 'KeyA' : '', sk.y > pl.y + 4 ? 'KeyS' : sk.y < pl.y - 4 ? 'KeyW' : ''].filter(Boolean);
     for (const k of keys) await page.keyboard.down(k);
     await page.waitForTimeout(120);
@@ -95,8 +96,8 @@ test('игрок 1 бьёт G по направлению движения: 20 �
   await page.waitForTimeout(600);
   s = await state(page);
   expect(s.skeletons.length).toBe(0);
-  expect(s.sound.played.hit).toBe(3);
-  expect(s.sound.played.skeletonDeath).toBe(1);
+  expect(s.sound.played.hit).toBe(2); // третий, добивающий удар звучит звуком смерти
+  expect(s.sound.played.killThud).toBe(1);
 });
 
 test('игрок 2 бьёт ЛКМ в сторону курсора', async ({ page }) => {
@@ -118,7 +119,7 @@ test('игрок 2 бьёт ЛКМ в сторону курсора', async ({ p
   expect(s.skeletons[0].hp).toBe(40);
 });
 
-test('скелет подходит, замахивается 0,7 с и бьёт на 20; кувырок во время замаха спасает', async ({ page }) => {
+test('скелет подходит, замахивается 0,7 с и бьёт на 20; деш во время замаха спасает', async ({ page }) => {
   const me = await p(page);
   await spawn(page, me.x + 18, me.y);
   await page.waitForFunction(() => window.__pixelGame!.state()!.skeletons[0]?.phase === 'windup');
@@ -126,7 +127,7 @@ test('скелет подходит, замахивается 0,7 с и бьёт
   expect((await p(page)).hp).toBe(100); // замах ещё идёт
   await page.waitForFunction(() => window.__pixelGame!.state()!.skeletons[0]?.phase === 'recover');
   expect((await p(page)).hp).toBe(80);
-  // следующий замах — уходим кувырком
+  // следующий замах — уходим дешем
   await page.waitForFunction(() => window.__pixelGame!.state()!.skeletons[0]?.phase === 'windup', null, { timeout: 4000 });
   await page.waitForTimeout(500);
   await page.keyboard.down('KeyA');

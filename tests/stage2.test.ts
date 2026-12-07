@@ -46,12 +46,22 @@ describe('удар', () => {
     expect(a.start(1350, 0)).toBe(true);
     expect(a.markHit('скелет')).toBe(true);
   });
-  it('дуга задевает цель впереди и не задевает сзади и далеко', () => {
+  it('узкая дуга (как удар скелета) задевает цель впереди и не задевает сзади и далеко', () => {
     const o = { x: 100, y: 100 };
     expect(inArc(o, 0, 30, 120, { x: 120, y: 100 })).toBe(true);
     expect(inArc(o, 0, 30, 120, { x: 115, y: 115 })).toBe(true);
     expect(inArc(o, 0, 30, 120, { x: 80, y: 100 })).toBe(false);
     expect(inArc(o, 0, 30, 120, { x: 140, y: 100 })).toBe(false);
+  });
+  it('удар воина круговой: задевает со всех сторон, но не дальше reach', () => {
+    const a = WARRIOR.attack;
+    expect(a.arcDegrees).toBe(360);
+    const o = { x: 100, y: 100 };
+    for (let deg = 0; deg < 360; deg += 15) {
+      const r = (deg * Math.PI) / 180;
+      expect(inArc(o, 0, a.reach, a.arcDegrees, { x: 100 + Math.cos(r) * (a.reach - 2), y: 100 + Math.sin(r) * (a.reach - 2) }), `${deg}°`).toBe(true);
+    }
+    expect(inArc(o, 0, a.reach, a.arcDegrees, { x: 100 - a.reach - 10, y: 100 })).toBe(false);
   });
   it('автоприцел доворачивает до 30° и не дальше', () => {
     const o = { x: 0, y: 0 };
@@ -113,7 +123,7 @@ describe('звуки', () => {
       expect(soundDurationMs(def), id).toBeLessThan(1500);
       expect(def.file, id).toMatch(/\.(wav|mp3|ogg)$/);
     }
-    for (const id of ['roll', 'swing', 'hit', 'skeletonWindup', 'playerHurt', 'playerDeath', 'respawn']) expect(SOUNDS).toHaveProperty(id);
+    for (const id of ['dash', 'swing', 'hit', 'skeletonWindup', 'playerHurt', 'playerDeath', 'respawn', 'killThud', 'killSplat', 'killCrunch']) expect(SOUNDS).toHaveProperty(id);
   });
   it('файл из /assets заменяет синтез, подходит и другое расширение', () => {
     const files = { '/assets/swing.mp3': 'data:audio/mpeg;base64,AA==' };

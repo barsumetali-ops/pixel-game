@@ -41,8 +41,8 @@ export interface SheetDef {
 const WARRIOR_ANIMATIONS = {
   idle: { start: 0, frames: 2, frameRate: 3, repeat: -1 },
   walk: { start: 2, frames: 4, frameRate: 10, repeat: -1 },
-  // 4 кадра на 0,3 с кувырка.
-  roll: { start: 6, frames: 4, frameRate: 14, repeat: 0 },
+  // Деш: 4 кадра на 0,12 с — рывок вперёд с наклоном, в конце выпрямляется.
+  dash: { start: 6, frames: 4, frameRate: 33, repeat: 0 },
   // 3 кадра на 0,35 с атаки: замах, удар, доводка.
   attack: { start: 10, frames: 3, frameRate: 9, repeat: 0 },
 } satisfies Record<string, AnimationDef>;

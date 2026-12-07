@@ -3,6 +3,7 @@ import { SHEETS } from '../config/animations';
 import { SKELETON, WARRIOR } from '../config/game';
 import { PALETTE } from '../graphics/palette';
 import { getAudio } from '../systems/audio';
+import type { DeathFx } from '../systems/deathFx';
 import type { Effects } from '../systems/effects';
 import { inArc, type Point } from '../systems/hitboxes';
 import { directionFromVector } from '../utils/vector';
@@ -11,6 +12,9 @@ import { SkeletonBrain } from './skeletonBrain';
 
 export interface SkeletonOptions {
   effects: Effects;
+  deathFx: DeathFx;
+  /** Игровое время в момент появления. */
+  now: number;
   /** Кого атаковать (живые игроки). */
   targets: () => readonly Fighter[];
 }
@@ -29,7 +33,7 @@ export class Skeleton extends Fighter {
 
   constructor(scene: Phaser.Scene, x: number, y: number, private readonly opts: SkeletonOptions) {
     super(scene, x, y, SHEETS.skeleton, SKELETON);
-    this.brain = new SkeletonBrain(SKELETON, scene.time.now);
+    this.brain = new SkeletonBrain(SKELETON, opts.now);
     this.glow = scene.add.image(x, y - 12, 'glow-red').setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.playAnimation('idle');
     // Поднимается из пола.
@@ -49,28 +53,26 @@ export class Skeleton extends Fighter {
     if (!super.takeDamage(amount, now, from)) return false;
     this.flash(now, SKELETON.hurtFlashMs);
     if (from) this.knockback(from, SKELETON.knockback, SKELETON.knockbackMs, now);
-    if (!this.isAlive) this.die();
+    if (!this.isAlive) this.die(from);
     return true;
   }
 
-  private die(): void {
-    getAudio().play('skeletonDeath');
-    this.overlayTint = null;
+  /** Смерть: белеет (хитстоп), потом разлетается кровью и костями — см. systems/deathFx.ts. */
+  private die(from?: Point): void {
+    this.overlayTint = 0xffffff;
     this.glow.setVisible(false);
     this.body.enable = false;
     this.setVelocity(0, 0);
     this.anims.pause();
-    this.opts.effects.bones(this);
-    this.scene.tweens.add({
-      targets: this,
-      alpha: 0,
-      scaleY: 0.4,
-      duration: SKELETON.deathFadeMs,
-      onComplete: () => {
-        this.gone = true;
-        this.destroy();
-      },
-    });
+    this.scene.tweens.killTweensOf(this);
+    this.setAlpha(1);
+    this.opts.deathFx.kill(this, from, SKELETON.deathType);
+  }
+
+  /** Разлетелся: спрайт больше не нужен. */
+  burst(): void {
+    this.gone = true;
+    this.destroy();
   }
 
   private nearestTarget(): Fighter | null {
@@ -131,10 +133,10 @@ export class Skeleton extends Fighter {
     }
   }
 
-  /** Удар в зафиксированном при замахе направлении: кувырок в сторону спасает. */
+  /** Удар в зафиксированном при замахе направлении: деш в сторону спасает. */
   private strike(now: number): void {
     const origin = this.center();
-    this.opts.effects.slash(this, this.strikeAngle, PALETTE.danger, SKELETON.strikeReach);
+    this.opts.effects.slash(this, this.strikeAngle, PALETTE.danger, SKELETON.strikeReach, SKELETON.strikeArcDegrees);
     for (const t of this.opts.targets()) {
       if (!t.isAlive) continue;
       if (inArc(origin, this.strikeAngle, SKELETON.strikeReach, SKELETON.strikeArcDegrees, t.center())) {

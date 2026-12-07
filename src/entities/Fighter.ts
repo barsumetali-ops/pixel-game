@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { animationKey, type Direction, type SheetDef } from '../config/animations';
+import { gameNow } from '../systems/clock';
 import { boxInWorld, type BoxDef, type Point } from '../systems/hitboxes';
 
 export interface FighterStats {
@@ -57,7 +58,7 @@ export abstract class Fighter extends Phaser.Physics.Arcade.Sprite {
     return { x: this.x, y: this.y - CENTER_UP };
   }
 
-  /** Неуязвим ли боец сейчас (кувырок, контратака…). */
+  /** Неуязвим ли боец сейчас (деш, контратака…). */
   abstract isInvulnerable(now: number): boolean;
 
   abstract updateFighter(now: number, deltaMs: number): void;
@@ -107,10 +108,12 @@ export abstract class Fighter extends Phaser.Physics.Arcade.Sprite {
 
   protected preUpdate(time: number, delta: number): void {
     super.preUpdate(time, delta);
+    // Вспышки считаются по игровому времени (оно стоит во время хитстопа).
+    const now = gameNow(this.scene);
     this.shadow.setPosition(Math.round(this.x), Math.round(this.y));
     this.setDepth(this.y);
     this.shadow.setDepth(this.y - 1000);
-    if (time < this.flashUntil) {
+    if (now < this.flashUntil) {
       this.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     } else if (this.overlayTint !== null) {
       this.setTint(this.overlayTint).setTintMode(Phaser.TintModes.FILL);
