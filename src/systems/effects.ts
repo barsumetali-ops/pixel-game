@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { DISPLAY, FX, ROOM, WARRIOR } from '../config/game';
 import { drawSlash } from '../graphics/placeholders';
+import { spinRotationAt } from '../utils/geometry';
 
 /** Визуальные эффекты: шлейф деша, круговой взмах, дуга удара врага, летающая пыль. Смерть врагов — deathFx.ts. */
 export class Effects {
@@ -35,11 +36,13 @@ export class Effects {
       .setDepth(source.depth + 2)
       .setBlendMode(Phaser.BlendModes.ADD)
       .setAlpha(0.95);
+    // Поворот считаем от angle сами: rotation в Phaser обёрнут в −π..π, и при angle ≈ π твин крутил бы почти круг.
+    const fade = { t: 0 };
     this.scene.tweens.add({
-      targets: img,
-      alpha: 0,
-      rotation: angle + 0.35,
+      targets: fade,
+      t: 1,
       duration: WARRIOR.attack.slashFadeMs,
+      onUpdate: () => img.setRotation(angle + 0.35 * fade.t).setAlpha(0.95 * (1 - fade.t)),
       onComplete: () => img.destroy(),
     });
   }
@@ -54,21 +57,23 @@ export class Effects {
     const ring = `spin-ring-${color.toString(16)}-${a.reach}`;
     if (!this.scene.textures.exists(blade)) drawSlash(this.scene, blade, a.reach, 150, color);
     if (!this.scene.textures.exists(ring)) drawSlash(this.scene, ring, a.reach, 360, color);
-    // Через верх: лицом вправо — против часовой стрелки на экране, лицом влево — по ней.
-    const dir = Math.cos(angle) >= 0 ? 1 : -1;
-    const start = angle + Math.PI;
+    // Твин ведёт долю взмаха, а не rotation: Phaser оборачивает rotation в −π..π (см. spinRotationAt).
     const follow = (img: Phaser.GameObjects.Image) => () => img.setPosition(source.x, source.y - 10).setDepth(source.depth + 2);
     const head = this.scene.add
       .image(source.x, source.y - 10, blade)
-      .setRotation(start)
+      .setRotation(spinRotationAt(angle, 0))
       .setDepth(source.depth + 2)
       .setBlendMode(Phaser.BlendModes.ADD);
+    const sweep = { t: 0 };
     this.scene.tweens.add({
-      targets: head,
-      rotation: start + dir * Math.PI * 2,
+      targets: sweep,
+      t: 1,
       duration: a.sweepMs,
       ease: 'Cubic.easeOut',
-      onUpdate: follow(head),
+      onUpdate: () => {
+        head.setRotation(spinRotationAt(angle, sweep.t));
+        follow(head)();
+      },
       onComplete: () => {
         head.destroy();
         const trail = this.scene.add

@@ -48,3 +48,16 @@ export function autoAim(origin: Point, angle: number, targets: readonly Point[],
   }
   return found ? best : angle;
 }
+
+/**
+ * Поворот серпа кругового взмаха на доле `t` (0..1) взмаха при направлении `angle`.
+ * Начинается за спиной (angle + π) и проходит ровно один круг через верх: лицом вправо —
+ * против часовой стрелки на экране, лицом влево — по ней (зеркально).
+ * Phaser хранит rotation в пределах −π..π, поэтому твин нельзя вести по самому rotation:
+ * у углов за ±π начало и конец совпадали после обёртки, и серп стоял на месте
+ * (или делал два круга). Твин ведёт t, а угол считается здесь.
+ */
+export function spinRotationAt(angle: number, t: number): number {
+  const dir = Math.cos(angle) >= -1e-9 ? 1 : -1;
+  return angle + Math.PI + dir * Math.PI * 2 * t;
+}
