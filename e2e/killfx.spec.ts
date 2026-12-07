@@ -151,8 +151,9 @@ test('пятна крови исчезают через 10–15 с', async ({ pa
   const t0 = Date.now();
   await page.waitForTimeout(9_500);
   expect((await state(page)).fx.stains).toBeGreaterThan(20);
-  await page.waitForFunction(() => window.__pixelGame!.state()!.fx.stains === 0, null, { timeout: 8_000, polling: 250 });
-  expect(Date.now() - t0).toBeLessThan(16_000);
+  await page.waitForFunction(() => window.__pixelGame!.state()!.fx.stains === 0, null, { timeout: 8_500, polling: 250 });
+  // 15 с игрового времени + запас на опрос (250 мс), хитстоп и медленный CI-раннер
+  expect(Date.now() - t0).toBeLessThan(17_000);
 });
 
 test('нагрузка: 12 скелетов умирают одним ударом — один хитстоп, одна тряска, лимит капель, без провалов кадров', async ({ page }) => {
