@@ -18,7 +18,7 @@ export interface PlayerBindings {
   down: string[];
   left: string[];
   right: string[];
-  roll: string[];
+  dash: string[];
   attack: string[];
   counter: string[];
   lunge: string[];
@@ -30,7 +30,7 @@ export const CONTROLS = {
     down: ['KeyS'],
     left: ['KeyA'],
     right: ['KeyD'],
-    roll: ['Space'],
+    dash: ['Space'],
     attack: ['KeyG'],
     counter: ['KeyH'],
     lunge: ['KeyJ'],
@@ -40,7 +40,7 @@ export const CONTROLS = {
     down: ['ArrowDown'],
     left: ['ArrowLeft'],
     right: ['ArrowRight'],
-    roll: ['Slash'],
+    dash: ['Slash'],
     attack: ['Mouse0'],
     counter: ['Mouse2'],
     lunge: ['Period'],
@@ -60,16 +60,24 @@ export const WARRIOR = {
   maxHp: 100,
   /** Скорость ходьбы. */
   moveSpeed: 90,
-  roll: {
-    durationMs: 300,
-    /** Неуязвимость считается от начала кувырка. */
-    invulnerableMs: 300,
-    /** Перезарядка отсчитывается от конца кувырка. */
+  /**
+   * Деш (вместо кувырка): короткий резкий рывок. Расстояние — в пикселях игрового экрана.
+   * В начале рывок быстрее, к концу замедляется (burst), в среднем — distance за durationMs.
+   */
+  dash: {
+    distance: 32,
+    durationMs: 120,
+    /** 0 — ровная скорость; 0.4 — в начале на 40% быстрее, в конце на 40% медленнее. */
+    burst: 0.4,
+    /** Неуязвимость считается от начала деша (сейчас — весь деш). */
+    invulnerableMs: 120,
+    /** Перезарядка отсчитывается от конца деша. */
     cooldownMs: 600,
-    speed: 210,
+    /** Атака, нажатая во время деша, сработает сразу после него, если нажата не раньше чем за столько мс до конца. */
+    attackBufferMs: 120,
     /** Как часто оставлять силуэт в шлейфе. */
-    trailIntervalMs: 40,
-    trailFadeMs: 220,
+    trailIntervalMs: 20,
+    trailFadeMs: 180,
   },
   attack: {
     damage: 20,
@@ -78,15 +86,17 @@ export const WARRIOR = {
     /** Окно, в котором дуга наносит урон (от начала атаки). Каждого врага — не больше раза за взмах. */
     hitStartMs: 60,
     hitEndMs: 200,
-    /** Дальность дуги от центра воина и её ширина. */
+    /** Дальность удара от центра воина и ширина дуги: 360 — круговой удар, задевает и сзади. */
     reach: 30,
-    arcDegrees: 120,
+    arcDegrees: 360,
+    /** За сколько мс клинок проходит полный круг (картинка взмаха). */
+    sweepMs: 150,
     /** Скорость ходьбы во время атаки, доля от обычной. */
     moveFactor: 0.25,
-    /** Автоприцел игрока 1: доворачивает удар на врага, если он не дальше угла и дистанции. */
+    /** Автоприцел игрока 1: доворачивает удар (куда смотрит воин и откуда начинается круг) на врага. */
     autoAimDegrees: 30,
     autoAimRange: 64,
-    /** Сколько видна дуга удара. */
+    /** Сколько тает след круга после взмаха. */
     slashFadeMs: 160,
   },
   /** Белая вспышка при получении урона. */
@@ -128,8 +138,8 @@ export const SKELETON = {
   knockback: 120,
   knockbackMs: 90,
   hurtFlashMs: 100,
-  /** Сколько тает после смерти. */
-  deathFadeMs: 400,
+  /** Тип врага для эффектов смерти (цвет крови, ошмётки) — см. src/config/kill-effects.ts. */
+  deathType: 'skeleton',
   /** Поднимается из пола при появлении (не атакует и не ходит). */
   riseMs: 400,
   body: { width: 12, height: 8, offsetX: 10, offsetY: 22 },
@@ -177,7 +187,9 @@ export const SOUND = {
   masterVolume: 0.5,
 } as const;
 
+/** Эффекты смерти врагов (хитстоп, кровь, тряска, звук) — в src/config/kill-effects.ts. */
 export const FX = {
   dustParticles: 28,
+  /** Хитстоп при обычном попадании — появится на этапе 4 (та же система, что и при убийстве). */
   hitStopMs: 70,
 } as const;

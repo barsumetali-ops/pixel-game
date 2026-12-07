@@ -44,6 +44,8 @@ export class AudioSystem {
   enabled: boolean = SOUND.enabled;
   /** Сколько раз звучал каждый звук (для автотестов и отладки). */
   readonly played: Partial<Record<SoundId, number>> = {};
+  /** Высота тона последних звуков (для автотестов и отладки). */
+  readonly lastPitch: Partial<Record<SoundId, number>> = {};
 
   constructor(target: Window = window) {
     const unlock = () => this.unlock();
@@ -84,26 +86,33 @@ export class AudioSystem {
     return this.enabled;
   }
 
-  play(id: SoundId): void {
+  /**
+   * Сыграть звук. pitch — высота тона (1 — как есть, 1.1 — на 10% выше),
+   * volume — множитель громкости этого раза.
+   */
+  play(id: SoundId, opts: { pitch?: number; volume?: number } = {}): void {
+    const pitch = opts.pitch ?? 1;
     this.played[id] = (this.played[id] ?? 0) + 1;
+    this.lastPitch[id] = pitch;
     const ctx = this.ctx;
     if (!this.enabled || !ctx || !this.master || ctx.state !== 'running') return;
     const def: SoundDef = SOUNDS[id];
     const out = ctx.createGain();
-    out.gain.value = def.volume;
+    out.gain.value = def.volume * (opts.volume ?? 1);
     out.connect(this.master);
     const file = this.buffers.get(id);
     if (file) {
       const src = ctx.createBufferSource();
       src.buffer = file;
+      src.playbackRate.value = pitch;
       src.connect(out);
       src.start();
       return;
     }
-    for (const v of def.voices) this.playVoice(ctx, out, v);
+    for (const v of def.voices) this.playVoice(ctx, out, v, pitch);
   }
 
-  private playVoice(ctx: AudioContext, out: AudioNode, v: Voice): void {
+  private playVoice(ctx: AudioContext, out: AudioNode, v: Voice, pitch = 1): void {
     const t0 = ctx.currentTime + (v.delayMs ?? 0) / 1000;
     const dur = v.durationMs / 1000;
     const t1 = t0 + dur;
@@ -118,13 +127,14 @@ export class AudioSystem {
       const n = ctx.createBufferSource();
       n.buffer = this.noise;
       n.loop = true;
+      n.playbackRate.value = pitch;
       src = n;
     } else {
       const o = ctx.createOscillator();
       o.type = v.wave;
       const [f0, f1] = v.freq ?? [440, 440];
-      o.frequency.setValueAtTime(f0, t0);
-      o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t1);
+      o.frequency.setValueAtTime(f0 * pitch, t0);
+      o.frequency.exponentialRampToValueAtTime(Math.max(1, f1 * pitch), t1);
       src = o;
     }
 
@@ -133,8 +143,8 @@ export class AudioSystem {
       const f = ctx.createBiquadFilter();
       f.type = v.filter.type;
       f.Q.value = v.filter.q ?? 0.7;
-      f.frequency.setValueAtTime(v.filter.freq[0], t0);
-      f.frequency.exponentialRampToValueAtTime(Math.max(1, v.filter.freq[1]), t1);
+      f.frequency.setValueAtTime(v.filter.freq[0] * pitch, t0);
+      f.frequency.exponentialRampToValueAtTime(Math.max(1, v.filter.freq[1] * pitch), t1);
       node.connect(f);
       node = f;
     }
@@ -143,7 +153,7 @@ export class AudioSystem {
       const lfo = ctx.createOscillator();
       const depth = ctx.createGain();
       lfo.type = 'square';
-      lfo.frequency.value = v.tremoloHz;
+      lfo.frequency.value = v.tremoloHz * pitch;
       depth.gain.value = 0.5;
       trem.gain.value = 0.5;
       lfo.connect(depth).connect(trem.gain);

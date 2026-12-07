@@ -18,8 +18,9 @@ declare global {
     __pixelGame?: {
       game: Phaser.Game;
       state: () => DebugState | undefined;
-      spawnSkeleton: (x: number, y: number) => boolean;
+      spawnSkeleton: (x: number, y: number, ignoreLimit?: boolean) => boolean;
       setHp: (id: string, hp: number) => void;
+      setSkeletonHp: (hp: number) => void;
     };
   }
 }
@@ -53,8 +54,9 @@ function start(): void {
   window.__pixelGame = {
     game,
     state: () => room(game)?.debugState(),
-    spawnSkeleton: (x, y) => room(game)?.testSpawnSkeleton(x, y) ?? false,
+    spawnSkeleton: (x, y, ignoreLimit) => room(game)?.testSpawnSkeleton(x, y, ignoreLimit) ?? false,
     setHp: (id, hp) => room(game)?.testSetHp(id, hp),
+    setSkeletonHp: (hp) => room(game)?.testSetSkeletonHp(hp),
   };
 }
 

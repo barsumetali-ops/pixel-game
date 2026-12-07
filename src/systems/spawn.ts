@@ -3,6 +3,7 @@ import { SHEETS } from '../config/animations';
 import { CONTROLS, SPAWN, WARRIOR } from '../config/game';
 import { Warrior } from '../entities/Warrior';
 import { Skeleton } from '../entities/Skeleton';
+import type { DeathFx } from './deathFx';
 import type { Effects } from './effects';
 import type { InputSystem } from './input';
 import { autoAim, type Point } from './hitboxes';
@@ -20,14 +21,17 @@ export class Spawner {
     private readonly scene: Phaser.Scene,
     private readonly input: InputSystem,
     private readonly effects: Effects,
+    private readonly deathFx: DeathFx,
     private readonly hooks: {
+      /** Игровое время (стоит во время хитстопа). */
+      now: () => number;
       onPlayer: (w: Warrior) => void;
       onSkeleton: (s: Skeleton) => void;
       /** Курсор в координатах игры (для прицела игрока 2). */
       pointer: () => Point;
     },
   ) {
-    this.clock = new SpawnClock(SPAWN.firstSkeletonMs, SPAWN.skeletonIntervalMs, SPAWN.maxSkeletons, scene.time.now);
+    this.clock = new SpawnClock(SPAWN.firstSkeletonMs, SPAWN.skeletonIntervalMs, SPAWN.maxSkeletons, hooks.now());
   }
 
   private enemies = () => this.skeletons.filter((s) => s.isAlive);
@@ -95,11 +99,14 @@ export class Spawner {
     return this.enemies().length;
   }
 
-  /** Выпустить скелета (в точке `at` или в самой далёкой от игроков). false — уже максимум. */
-  spawnSkeleton(at?: Point): boolean {
-    if (this.skeletonCount() >= SPAWN.maxSkeletons) return false;
+  /**
+   * Выпустить скелета (в точке `at` или в самой далёкой от игроков). false — уже максимум.
+   * `ignoreLimit` — только для автотестов нагрузки (клавиша 1 и таймер лимит соблюдают).
+   */
+  spawnSkeleton(at?: Point, ignoreLimit = false): boolean {
+    if (!ignoreLimit && this.skeletonCount() >= SPAWN.maxSkeletons) return false;
     const p = at ?? farthestPoint(SPAWN.skeletonPoints, this.alivePlayers());
-    const s = new Skeleton(this.scene, p.x, p.y, { effects: this.effects, targets: this.alivePlayers });
+    const s = new Skeleton(this.scene, p.x, p.y, { effects: this.effects, deathFx: this.deathFx, now: this.hooks.now(), targets: this.alivePlayers });
     this.skeletons.push(s);
     s.once(Phaser.GameObjects.Events.DESTROY, () => {
       const i = this.skeletons.indexOf(s);

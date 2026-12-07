@@ -5,6 +5,9 @@ import { getAudio } from '../systems/audio';
 import { Hud } from '../systems/hud';
 import type { Point } from '../systems/hitboxes';
 import { DebugOverlay } from '../systems/debug';
+import { GameClock, attachClock } from '../systems/clock';
+import { DeathFx } from '../systems/deathFx';
+import { Impact } from '../systems/impact';
 import { Effects } from '../systems/effects';
 import { InputSystem, collectBlockedCodes } from '../systems/input';
 import { Spawner } from '../systems/spawn';
@@ -20,7 +23,8 @@ export interface DebugState {
     x: number;
     y: number;
     facing: string;
-    rolling: boolean;
+    dashing: boolean;
+    lastDash: Warrior['lastDash'];
     invulnerable: boolean;
     anim: string;
     hp: number;
@@ -31,8 +35,10 @@ export interface DebugState {
   skeletons: Array<{ x: number; y: number; hp: number; phase: string; flashing: boolean; alive: boolean }>;
   toast: string;
   nextSkeletonMs: number;
-  sound: { unlocked: boolean; enabled: boolean; played: Record<string, number>; fromFiles: string[] };
+  sound: { unlocked: boolean; enabled: boolean; played: Record<string, number>; lastPitch: Record<string, number>; fromFiles: string[] };
   sheetsFromAssets: string[];
+  fx: ReturnType<DeathFx['snapshot']> & { frozen: boolean; impact: Impact['stats']; camera: { x: number; y: number } };
+  gameNow: number;
 }
 
 /** Единственная комната прототипа. */
@@ -47,6 +53,11 @@ export class RoomScene extends Phaser.Scene {
   private hud!: Hud;
   private skeletonGroup!: Phaser.Physics.Arcade.Group;
   private toastTimer?: Phaser.Time.TimerEvent;
+  /** Игровое время: стоит во время хитстопа. */
+  private clock!: GameClock;
+  private impact!: Impact;
+  private deathFx!: DeathFx;
+  private wasFrozen = false;
 
   constructor() {
     super('room');
@@ -54,6 +65,11 @@ export class RoomScene extends Phaser.Scene {
 
   create(): void {
     this.markers.clear();
+    this.clock = new GameClock(this.time.now);
+    attachClock(this, this.clock);
+    this.impact = new Impact();
+    this.wasFrozen = false;
+    this.anims.resumeAll();
     this.ensureTextures();
     buildSheetsAndAnimations(this);
 
@@ -79,10 +95,12 @@ export class RoomScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.input2.destroy());
     this.effects = new Effects(this);
     this.effects.createDust();
+    this.deathFx = new DeathFx(this, this.impact, ROOM.walkable);
     this.skeletonGroup = this.physics.add.group();
     this.physics.add.collider(this.skeletonGroup, this.pillars);
     this.physics.add.collider(this.skeletonGroup, this.skeletonGroup);
-    this.spawner = new Spawner(this, this.input2, this.effects, {
+    this.spawner = new Spawner(this, this.input2, this.effects, this.deathFx, {
+      now: () => this.clock.now,
       pointer: () => this.pointerWorld(),
       onSkeleton: (s: Skeleton) => {
         this.skeletonGroup.add(s);
@@ -95,12 +113,13 @@ export class RoomScene extends Phaser.Scene {
     this.hud = new Hud(this);
 
     const hud = { fontFamily: 'monospace', fontSize: '8px', color: '#9fa8d8' };
-    this.add.text(16, DISPLAY.height - 11, 'Enter: 2-й игрок   1: скелет   2: отладка   3: заново   M: звук', hud).setDepth(15000);
+    this.add.text(16, DISPLAY.height - 11, 'Enter: 2-й игрок   1: скелет   2: отладка   3: заново   M: звук', hud).setDepth(15000).setScrollFactor(0);
     this.toast = this.add
       .text(DISPLAY.width / 2, 60, '', { ...hud, color: '#ffffff', backgroundColor: '#0b0a16cc' })
       .setOrigin(0.5, 0)
       .setPadding(3, 1, 3, 1)
       .setDepth(20002)
+      .setScrollFactor(0)
       .setVisible(false);
   }
 
@@ -141,6 +160,7 @@ export class RoomScene extends Phaser.Scene {
     if (!t.exists('glow-teal')) drawGlow(this, 'glow-teal', PALETTE.teal, 20);
     if (!t.exists('glow-teal-big')) drawGlow(this, 'glow-teal-big', PALETTE.teal, 70);
     if (!t.exists('dust')) drawDot(this, 'dust', 0xbfc8ff);
+    if (!t.exists('px')) drawDot(this, 'px', 0xffffff);
     if (!t.exists('dust-teal')) drawDot(this, 'dust-teal', PALETTE.teal);
     if (!t.exists('marker-p1')) this.drawMarker('marker-p1', 0x5fd8ff);
     if (!t.exists('marker-p2')) this.drawMarker('marker-p2', 0xff6fb5);
@@ -162,7 +182,32 @@ export class RoomScene extends Phaser.Scene {
     this.toastTimer = this.time.delayedCall(1500, () => this.toast.setVisible(false));
   }
 
+  /** Хитстоп: останавливает физику, анимации и твины; игровое время не идёт. */
+  private setFrozen(frozen: boolean): void {
+    if (frozen === this.wasFrozen) return;
+    this.wasFrozen = frozen;
+    if (frozen) {
+      this.physics.pause();
+      this.tweens.pauseAll();
+      this.anims.pauseAll();
+    } else {
+      this.physics.resume();
+      this.tweens.resumeAll();
+      this.anims.resumeAll();
+    }
+  }
+
   update(time: number, delta: number): void {
+    const frozen = this.impact.isFrozen(time);
+    this.setFrozen(frozen);
+    const gameDelta = frozen ? 0 : delta;
+    this.clock.advance(gameDelta);
+    const now = this.clock.now;
+    this.deathFx.update(time, gameDelta);
+    this.impact.apply(time, this.cameras.main);
+    // Нажатия во время хитстопа не теряются: их прочитают в первом кадре после него.
+    if (frozen) return;
+
     const input = this.input2;
     input.beginFrame();
 
@@ -177,24 +222,33 @@ export class RoomScene extends Phaser.Scene {
     if (input.justPressed(CONTROLS.togglePlayer2)) this.spawner.togglePlayer2();
     if (input.justPressed(CONTROLS.toggleSound)) this.showToast(getAudio().toggle() ? 'Звук включён' : 'Звук выключен');
 
-    this.spawner.update(time);
-    for (const p of this.spawner.players) p.updateFighter(time, delta);
-    for (const s of [...this.spawner.skeletons]) s.updateFighter(time);
+    this.spawner.update(now);
+    for (const p of this.spawner.players) p.updateFighter(now, gameDelta);
+    for (const s of [...this.spawner.skeletons]) s.updateFighter(now);
     for (const [w, m] of this.markers) m.setPosition(Math.round(w.x), Math.round(w.y - 30)).setVisible(w.isAlive);
-    this.effects.update(delta, time);
-    this.hud.update(time, this.spawner.players, this.spawner.skeletons);
+    this.effects.update(gameDelta, now);
+    this.hud.update(now, this.spawner.players, this.spawner.skeletons);
+    const fx = this.deathFx.snapshot();
     this.debug.update(
-      time,
+      now,
       this.spawner.players,
       this.spawner.skeletons,
       this.pillars.getChildren().map((c) => (c as Phaser.GameObjects.Zone).body as Phaser.Physics.Arcade.StaticBody),
-      [`next skeleton ${Math.ceil(this.spawner.clock.msUntilNext(time) / 1000)}s  sound ${getAudio().unlocked ? 'on' : 'locked'}${getAudio().enabled ? '' : ' (muted)'}`],
+      [
+        `next skeleton ${Math.ceil(this.spawner.clock.msUntilNext(now) / 1000)}s  sound ${getAudio().unlocked ? 'on' : 'locked'}${getAudio().enabled ? '' : ' (muted)'}`,
+        `kills ${fx.kills} combo ${fx.comboStep}  drops ${fx.drops}/${fx.limits.bloodDrops} stains ${fx.stains} gibs ${fx.gibs}  hitstops ${this.impact.stats.hitStops}`,
+      ],
     );
   }
 
-  /** Для автотестов: выпустить скелета в точке. */
-  testSpawnSkeleton(x: number, y: number): boolean {
-    return this.spawner.spawnSkeleton({ x, y });
+  /** Для автотестов: выпустить скелета в точке (ignoreLimit — для проверки нагрузки 10+ врагов). */
+  testSpawnSkeleton(x: number, y: number, ignoreLimit = false): boolean {
+    return this.spawner.spawnSkeleton({ x, y }, ignoreLimit);
+  }
+
+  /** Для автотестов: поставить здоровье всем живым скелетам. */
+  testSetSkeletonHp(hp: number): void {
+    for (const s of this.spawner.skeletons) if (s.isAlive) s.hp = hp;
   }
 
   /** Для автотестов: поставить здоровье игроку. */
@@ -205,8 +259,11 @@ export class RoomScene extends Phaser.Scene {
 
   /** Состояние для автотестов (e2e) и отладки из консоли. */
   debugState(): DebugState {
-    const now = this.time.now;
+    const now = this.clock.now;
+    const cam = this.cameras.main;
     return {
+      gameNow: now,
+      fx: { ...this.deathFx.snapshot(), frozen: this.impact.isFrozen(this.time.now), impact: { ...this.impact.stats }, camera: { x: cam.scrollX, y: cam.scrollY } },
       debugOverlay: this.debug.visible,
       toast: this.toast.visible ? this.toast.text : '',
       players: this.spawner.players.map((p) => ({
@@ -214,7 +271,8 @@ export class RoomScene extends Phaser.Scene {
         x: p.x,
         y: p.y,
         facing: p.facing,
-        rolling: p.roll.isRolling(),
+        dashing: p.dash.isDashing(),
+        lastDash: p.lastDash ? { ...p.lastDash } : null,
         invulnerable: p.isInvulnerable(now),
         anim: p.anims.currentAnim?.key ?? '',
         hp: p.hp,
@@ -231,7 +289,13 @@ export class RoomScene extends Phaser.Scene {
         alive: s.isAlive,
       })),
       nextSkeletonMs: this.spawner.clock.msUntilNext(now),
-      sound: { unlocked: getAudio().unlocked, enabled: getAudio().enabled, played: { ...getAudio().played } as Record<string, number>, fromFiles: getAudio().fromFiles() },
+      sound: {
+        unlocked: getAudio().unlocked,
+        enabled: getAudio().enabled,
+        played: { ...getAudio().played } as Record<string, number>,
+        lastPitch: { ...getAudio().lastPitch } as Record<string, number>,
+        fromFiles: getAudio().fromFiles(),
+      },
       sheetsFromAssets: sheetsFromAssets(),
     };
   }

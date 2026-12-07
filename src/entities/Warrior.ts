@@ -8,7 +8,7 @@ import { inArc, type Point } from '../systems/hitboxes';
 import { directionFromVector, vectorFromDirection, type Vec2 } from '../utils/vector';
 import { AttackState } from './attack';
 import { Fighter } from './Fighter';
-import { RollState } from './roll';
+import { DashState } from './dash';
 
 export interface WarriorOptions {
   id: 'p1' | 'p2';
@@ -29,10 +29,14 @@ export interface WarriorOptions {
   enemies: () => readonly Fighter[];
 }
 
-/** Воин: ходьба в 8 направлениях, кувырок, атака, смерть и возрождение. Контратака и выпад — этап 3. */
+/** Воин: ходьба в 8 направлениях, деш, круговая атака, смерть и возрождение. Контратака и выпад — этап 3. */
 export class Warrior extends Fighter {
   readonly id: 'p1' | 'p2';
-  readonly roll = new RollState(WARRIOR.roll);
+  readonly dash = new DashState(WARRIOR.dash);
+  /** Атака, нажатая во время деша (сработает после него). */
+  private attackBufferedAt = -Infinity;
+  /** Последний деш: откуда и куда (для отладки и автотестов). */
+  lastDash: { fromX: number; fromY: number; toX: number; toY: number; startedAt: number; endedAt: number } | null = null;
   readonly attack = new AttackState<Fighter>(WARRIOR.attack);
   private lastTrailAt = -Infinity;
   private lastMoveDir: Vec2 = { x: 0, y: 1 };
@@ -51,7 +55,7 @@ export class Warrior extends Fighter {
   }
 
   isInvulnerable(now: number): boolean {
-    return this.roll.isInvulnerable(now) || now < this.respawnInvulnUntil;
+    return this.dash.isInvulnerable(now) || now < this.respawnInvulnUntil;
   }
 
   takeDamage(amount: number, now: number, from?: Point): boolean {
@@ -69,7 +73,7 @@ export class Warrior extends Fighter {
     getAudio().play('playerDeath');
     this.respawnAt = now + WARRIOR.respawnMs;
     this.attack.cancel();
-    this.roll.reset();
+    this.dash.reset();
     this.setVelocity(0, 0);
     this.body.enable = false;
     this.anims.stop();
@@ -105,33 +109,50 @@ export class Warrior extends Fighter {
     const move = input.moveVector(bindings);
     if (move.x !== 0 || move.y !== 0) this.lastMoveDir = move;
 
-    if (!this.roll.isRolling() && input.justPressed(bindings.roll)) {
+    if (!this.dash.isDashing() && input.justPressed(bindings.dash)) {
       const dir = move.x !== 0 || move.y !== 0 ? move : vectorFromDirection(this.facing);
-      if (this.roll.start(now, dir)) {
-        this.attack.cancel(); // кувырок прерывает атаку
+      if (this.dash.start(now, dir)) {
+        this.attack.cancel(); // деш прерывает атаку
         this.facing = directionFromVector(dir, this.facing);
-        this.playAnimation('roll', true);
+        this.playAnimation('dash', true);
         this.lastTrailAt = -Infinity;
-        getAudio().play('roll');
+        this.lastDash = { fromX: this.x, fromY: this.y, toX: this.x, toY: this.y, startedAt: now, endedAt: -1 };
+        getAudio().play('dash');
       }
     }
 
-    if (this.roll.update(now)) {
-      const d = this.roll.direction;
-      this.setVelocity(d.x * WARRIOR.roll.speed, d.y * WARRIOR.roll.speed);
-      if (now - this.lastTrailAt >= WARRIOR.roll.trailIntervalMs) {
-        this.lastTrailAt = now;
-        effects.afterimage(this, accent);
+    if (this.dash.isDashing()) {
+      if (input.justPressed(bindings.attack)) this.attackBufferedAt = now;
+      if (this.dash.update(now)) {
+        const d = this.dash.direction;
+        const v = this.dash.speedAt(now);
+        this.setVelocity(d.x * v, d.y * v);
+        if (now - this.lastTrailAt >= WARRIOR.dash.trailIntervalMs) {
+          this.lastTrailAt = now;
+          effects.afterimage(this, accent);
+        }
+        if (this.lastDash) {
+          this.lastDash.toX = this.x;
+          this.lastDash.toY = this.y;
+        }
+        return;
       }
-      return;
+      if (this.lastDash) {
+        this.lastDash.toX = this.x;
+        this.lastDash.toY = this.y;
+        this.lastDash.endedAt = now;
+      }
+      this.setVelocity(0, 0);
     }
 
-    if (input.justPressed(bindings.attack) && !this.attack.isActive(now)) {
+    const buffered = now - this.attackBufferedAt <= WARRIOR.dash.attackBufferMs;
+    if ((input.justPressed(bindings.attack) || buffered) && !this.attack.isActive(now)) {
+      this.attackBufferedAt = -Infinity;
       const angle = this.opts.aim(this, this.lastMoveDir);
       this.attack.start(now, angle);
       this.facing = directionFromVector({ x: Math.cos(angle), y: Math.sin(angle) }, this.facing);
       this.playAnimation('attack', true);
-      effects.slash(this, angle, accent);
+      effects.spin(this, angle, accent);
       getAudio().play('swing');
     }
 
@@ -154,7 +175,8 @@ export class Warrior extends Fighter {
       if (!enemy.isAlive) continue;
       if (!inArc(origin, this.attack.angle, a.reach, a.arcDegrees, enemy.center())) continue;
       if (!this.attack.markHit(enemy)) continue;
-      if (enemy.takeDamage(a.damage, now, origin)) getAudio().play('hit');
+      // Добивающий удар звучит звуком смерти (systems/deathFx.ts), обычный — 'hit'.
+      if (enemy.takeDamage(a.damage, now, origin) && enemy.isAlive) getAudio().play('hit');
     }
   }
 }

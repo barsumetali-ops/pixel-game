@@ -34,7 +34,7 @@ export class Hud {
   private bar(f: Fighter, color: number, width: number, dy: number): void {
     const x = Math.round(f.x - width / 2);
     const y = Math.round(f.y + dy);
-    const filled = Math.ceil((width * f.hp) / f.stats.maxHp);
+    const filled = Math.min(width, Math.ceil((width * f.hp) / f.stats.maxHp));
     this.gfx.fillStyle(PALETTE.hpBack, 0.9).fillRect(x - 1, y - 1, width + 2, 4);
     this.gfx.fillStyle(color, 1).fillRect(x, y, filled, 2);
   }

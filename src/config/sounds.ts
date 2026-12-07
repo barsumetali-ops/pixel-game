@@ -36,11 +36,14 @@ export interface SoundDef {
 }
 
 export const SOUNDS = {
-  /** Кувырок: короткий шорох-взмах. */
-  roll: {
-    file: 'roll.wav',
+  /** Деш: короткий резкий рывок воздуха. */
+  dash: {
+    file: 'dash.wav',
     volume: 0.5,
-    voices: [{ wave: 'noise', durationMs: 240, attackMs: 40, gain: 0.6, filter: { type: 'bandpass', freq: [500, 1600], q: 1.2 } }],
+    voices: [
+      { wave: 'noise', durationMs: 120, attackMs: 8, gain: 0.7, filter: { type: 'bandpass', freq: [900, 3200], q: 1.4 } },
+      { wave: 'sine', freq: [260, 520], durationMs: 70, gain: 0.08 },
+    ],
   },
   /** Взмах меча. */
   swing: {
@@ -78,13 +81,31 @@ export const SOUNDS = {
       { wave: 'noise', durationMs: 90, gain: 0.35, filter: { type: 'lowpass', freq: [1200, 300] } },
     ],
   },
-  /** Скелет рассыпался. */
-  skeletonDeath: {
-    file: 'skeleton-death.wav',
-    volume: 0.5,
+  /** Убийство, слой 1: низкий удар. Громкость слоёв, тон и серия — в src/config/kill-effects.ts. */
+  killThud: {
+    file: 'kill-thud.wav',
+    volume: 1,
     voices: [
-      { wave: 'noise', durationMs: 380, gain: 0.45, tremoloHz: 18, filter: { type: 'bandpass', freq: [3000, 900], q: 2 } },
-      { wave: 'triangle', freq: [300, 90], durationMs: 300, gain: 0.15 },
+      { wave: 'sine', freq: [120, 38], durationMs: 240, attackMs: 2, gain: 0.9 },
+      { wave: 'noise', durationMs: 110, attackMs: 2, gain: 0.5, filter: { type: 'lowpass', freq: [500, 90] } },
+    ],
+  },
+  /** Убийство, слой 2: влажный шлепок. */
+  killSplat: {
+    file: 'kill-splat.wav',
+    volume: 0.8,
+    voices: [
+      { wave: 'noise', durationMs: 170, attackMs: 3, gain: 0.8, tremoloHz: 32, filter: { type: 'bandpass', freq: [1100, 300], q: 1.6 } },
+      { wave: 'sine', freq: [340, 110], durationMs: 90, gain: 0.25 },
+    ],
+  },
+  /** Убийство, слой 3: хруст. */
+  killCrunch: {
+    file: 'kill-crunch.wav',
+    volume: 0.7,
+    voices: [
+      { wave: 'noise', durationMs: 150, attackMs: 2, gain: 0.7, tremoloHz: 70, filter: { type: 'highpass', freq: [2600, 1400] } },
+      { wave: 'square', freq: [1300, 380], delayMs: 10, durationMs: 45, gain: 0.08 },
     ],
   },
   /** Игрок погиб. */

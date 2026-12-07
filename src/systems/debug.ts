@@ -17,6 +17,7 @@ export class DebugOverlay {
     this.text = scene.add
       .text(16, 52, '', { fontFamily: 'monospace', fontSize: '8px', color: '#e8f7ff', backgroundColor: '#0b0a16cc' })
       .setDepth(20001)
+      .setScrollFactor(0)
       .setPadding(2, 1, 2, 1);
     this.apply();
   }

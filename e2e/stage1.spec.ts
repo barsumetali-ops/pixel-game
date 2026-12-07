@@ -5,7 +5,8 @@ interface PlayerState {
   x: number;
   y: number;
   facing: string;
-  rolling: boolean;
+  dashing: boolean;
+  lastDash: { fromX: number; fromY: number; toX: number; toY: number; startedAt: number; endedAt: number } | null;
   invulnerable: boolean;
   anim: string;
 }
@@ -16,7 +17,7 @@ interface State {
   skeletons: unknown[];
 }
 
-const state = (page: Page) => page.evaluate(() => window.__pixelGame!.state() as State);
+const state = (page: Page) => page.evaluate(() => window.__pixelGame!.state() as unknown as State);
 const player = async (page: Page, id: string) => (await state(page)).players.find((p) => p.id === id);
 
 test.beforeEach(async ({ page }) => {
@@ -39,25 +40,42 @@ test('игрок 1 ходит по диагонали WASD', async ({ page }) =>
   expect(end.y).toBeLessThan(start.y - 10);
 });
 
-test('кувырок: неуязвимость, затем перезарядка', async ({ page }) => {
+test('деш: короткий (~32 px) и быстрый (~0,12 с), неуязвим во время деша, затем перезарядка', async ({ page }) => {
   await page.keyboard.down('KeyA');
-  await page.keyboard.press('Space');
-  await page.waitForTimeout(60);
-  let p = (await player(page, 'p1'))!;
-  expect(p.rolling).toBe(true);
-  expect(p.invulnerable).toBe(true);
-  expect(p.anim).toBe('warrior-p1:roll:left');
-  await page.waitForTimeout(400);
-  p = (await player(page, 'p1'))!;
-  expect(p.rolling).toBe(false);
+  await page.waitForTimeout(100);
+  // Нажимаем Space и в следующих кадрах смотрим состояние (без задержек Playwright).
+  const during = await page.evaluate(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true, cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', key: ' ', bubbles: true }));
+    const frames: Array<{ dashing: boolean; invulnerable: boolean; anim: string }> = [];
+    for (let i = 0; i < 4; i++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const p = window.__pixelGame!.state()!.players[0];
+      frames.push({ dashing: p.dashing, invulnerable: p.invulnerable, anim: p.anim });
+    }
+    return frames;
+  });
+  const dashing = during.filter((f) => f.dashing);
+  expect(dashing.length).toBeGreaterThan(0);
+  expect(dashing.every((f) => f.invulnerable)).toBe(true);
+  expect(dashing[0].anim).toBe('warrior-p1:dash:left');
+  await page.waitForTimeout(250);
+  const p = (await player(page, 'p1'))!;
+  expect(p.dashing).toBe(false);
   expect(p.invulnerable).toBe(false);
-  await page.keyboard.press('Space'); // ещё перезарядка
+  const d = p.lastDash!;
+  const dist = Math.hypot(d.toX - d.fromX, d.toY - d.fromY);
+  expect(dist).toBeGreaterThan(24);
+  expect(dist).toBeLessThan(42);
+  expect(d.endedAt - d.startedAt).toBeGreaterThanOrEqual(110);
+  expect(d.endedAt - d.startedAt).toBeLessThan(160);
+  await page.keyboard.press('Space'); // ещё перезарядка (0,6 с с конца деша)
   await page.waitForTimeout(30);
-  expect((await player(page, 'p1'))!.rolling).toBe(false);
+  expect((await player(page, 'p1'))!.lastDash!.startedAt).toBe(d.startedAt);
   await page.keyboard.up('KeyA');
 });
 
-test('Enter включает и выключает второго игрока, он ходит стрелками и кувыркается на Slash', async ({ page }) => {
+test('Enter включает и выключает второго игрока, он ходит стрелками и делает деш на Slash', async ({ page }) => {
   await page.keyboard.press('Enter');
   await page.waitForTimeout(50);
   const start = (await player(page, 'p2'))!;
@@ -65,9 +83,10 @@ test('Enter включает и выключает второго игрока, 
   await page.keyboard.down('ArrowDown');
   await page.waitForTimeout(300);
   await page.keyboard.press('Slash');
-  await page.waitForTimeout(50);
+  await page.waitForTimeout(200);
   const mid = (await player(page, 'p2'))!;
-  expect(mid.rolling).toBe(true);
+  expect(mid.lastDash).not.toBeNull();
+  expect(mid.lastDash!.toY - mid.lastDash!.fromY).toBeGreaterThan(20);
   await page.keyboard.up('ArrowDown');
   expect(mid.y).toBeGreaterThan(start.y + 10);
   await page.keyboard.press('Enter');
